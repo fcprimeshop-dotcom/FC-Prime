@@ -1,0 +1,7 @@
+{
+  "name": "Bíblia Católica",
+  "description": "Bíblia Sagrada Católica com leitura e liturgia diária, planos de estudo, versículos favoritos, busca rápida, modo noturno e compartilhamento.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+
