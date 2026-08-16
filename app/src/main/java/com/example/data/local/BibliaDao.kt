@@ -55,4 +55,11 @@ interface BibliaDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun updateUserSettings(settings: UserSettingsEntity)
+
+    // Daily Liturgy Cache
+    @Query("SELECT * FROM daily_liturgies WHERE dateKey = :dateKey LIMIT 1")
+    suspend fun getDailyLiturgy(dateKey: String): DailyLiturgyEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDailyLiturgy(liturgy: DailyLiturgyEntity)
 }

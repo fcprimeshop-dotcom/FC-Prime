@@ -1,6 +1,6 @@
 {
-  "name": "Bíblia Católica",
-  "description": "Bíblia Sagrada Católica com leitura e liturgia diária, planos de estudo, versículos favoritos, busca rápida, modo noturno e compartilhamento.",
+  "name": "Sacra Fc33",
+  "description": "Bíblia Sagrada Católica com Liturgia Diária, Santo Terço com áudio e lembretes, Quaresmas da Igreja mês a mês, Minhas Novenas dos Santos e compartilhamento de versículos.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

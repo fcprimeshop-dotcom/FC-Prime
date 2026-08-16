@@ -571,91 +571,20 @@ fun AuthScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-                    Text(
-                        text = "ou entre com",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-                }
-
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // Social Login Buttons: Google & Facebook
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    // Google Auth Button
-                    OutlinedButton(
-                        onClick = { pendingAuthType = PendingAuthType.Google },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("btn_google_login")
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            // Google 'G' Icon styling
-                            Surface(
-                                shape = CircleShape,
-                                color = Color(0xFF4285F4),
-                                modifier = Modifier.size(24.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text("G", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text("Continuar com Google", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        }
-                    }
-
-                    // Facebook Auth Button
-                    Button(
-                        onClick = { pendingAuthType = PendingAuthType.Facebook },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1877F2)),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("btn_facebook_login")
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                shape = CircleShape,
-                                color = Color.White,
-                                modifier = Modifier.size(24.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text("f", color = Color(0xFF1877F2), fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text("Continuar com Facebook", fontWeight = FontWeight.SemiBold, color = Color.White)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // Guest / Fast Access Option
-                    TextButton(
-                        onClick = { pendingAuthType = PendingAuthType.Guest },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("btn_guest_login")
-                    ) {
-                        Text(
-                            text = "Entrar como Convidado (Acesso Rápido)",
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
+                // Guest / Fast Access Option
+                TextButton(
+                    onClick = { pendingAuthType = PendingAuthType.Guest },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("btn_guest_login")
+                ) {
+                    Text(
+                        text = "Continuar como Convidado (Acesso Rápido)",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(32.dp))

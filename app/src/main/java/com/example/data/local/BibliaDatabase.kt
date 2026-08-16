@@ -11,9 +11,10 @@ import androidx.room.RoomDatabase
         NoteEntity::class,
         PlanProgressEntity::class,
         UserSettingsEntity::class,
-        UserEntity::class
+        UserEntity::class,
+        DailyLiturgyEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class BibliaDatabase : RoomDatabase() {

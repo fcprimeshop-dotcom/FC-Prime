@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import java.util.Calendar
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -21,17 +22,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Church
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,7 +58,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -62,16 +66,61 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.DailyReading
 
+fun getLiturgicalColorValue(colorName: String): Color {
+    return when (colorName.lowercase()) {
+        "verde" -> Color(0xFF16A34A)
+        "branco" -> Color(0xFFE2E8F0)
+        "vermelho" -> Color(0xFFDC2626)
+        "roxo" -> Color(0xFF9333EA)
+        "rosa" -> Color(0xFFEC4899)
+        else -> Color(0xFF16A34A)
+    }
+}
+
+fun cleanReadingText(text: String): String {
+    var cleaned = text.trim()
+    val removePatterns = listOf(
+        "— Palavra do Senhor.", "— Palavra do Senhor", "Palavra do Senhor.", "Palavra do Senhor",
+        "— Graças a Deus.", "— Graças a Deus", "Graças a Deus.", "Graças a Deus",
+        "— Palavra da Salvação.", "— Palavra da Salvação", "Palavra da Salvação.", "Palavra da Salvação",
+        "— Glória a vós, Senhor.", "— Glória a vós, Senhor", "Glória a vós, Senhor.", "Glória a vós, Senhor"
+    )
+    for (pat in removePatterns) {
+        if (cleaned.endsWith(pat, ignoreCase = true)) {
+            cleaned = cleaned.substring(0, cleaned.length - pat.length).trim()
+        }
+    }
+    return cleaned
+}
+
 @Composable
 fun TodayScreen(
     reading: DailyReading?,
+    isLoading: Boolean = false,
+    selectedCalendarMillis: Long = System.currentTimeMillis(),
+    onPreviousDay: () -> Unit = {},
+    onNextDay: () -> Unit = {},
+    onToday: () -> Unit = {},
+    onDateSelected: (Calendar) -> Unit = {},
+    onOpenEucharisticPrayers: () -> Unit = {},
     onShareVerseText: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (reading == null) return
+    if (reading == null) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+        return
+    }
 
-    var selectedTab by remember { mutableStateOf(0) } // 0: Liturgia Diária, 1: Santo do Dia
+    var selectedTab by remember { mutableStateOf(0) } // 0: Liturgia Diária, 1: Santo do Dia, 2: Calendário Litúrgico
     val scrollState = rememberScrollState()
+    val liturgicalColor = getLiturgicalColorValue(reading.liturgicalColor)
 
     Column(
         modifier = modifier
@@ -80,7 +129,80 @@ fun TodayScreen(
             .padding(horizontal = 16.dp)
             .verticalScroll(scrollState)
     ) {
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Date Bar Navigator (Anterior / Hoje / Próximo)
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("liturgy_date_bar"),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onPreviousDay,
+                    modifier = Modifier.testTag("btn_prev_day")
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Dia Anterior",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onToday() }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .testTag("btn_today_reset")
+                ) {
+                    Icon(
+                        Icons.Default.Today,
+                        contentDescription = "Hoje",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Hoje / Atualizar",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    if (isLoading) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(14.dp),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onNextDay,
+                    modifier = Modifier.testTag("btn_next_day")
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "Próximo Dia",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         // Hero Liturgical Banner with Cathedral Image
         Card(
@@ -113,7 +235,8 @@ fun TodayScreen(
                         text = reading.dateString.uppercase(),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
-                        letterSpacing = 1.5.sp
+                        letterSpacing = 1.2.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -128,7 +251,7 @@ fun TodayScreen(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFF22C55E),
+                            color = liturgicalColor,
                             modifier = Modifier.size(10.dp)
                         ) {}
                         Spacer(modifier = Modifier.width(6.dp))
@@ -144,7 +267,7 @@ fun TodayScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Tab Switcher: Liturgia Diária vs. Santo do Dia
+        // Tab Switcher: Liturgia Diária vs. Santo do Dia vs. Calendário
         TabRow(
             selectedTabIndex = selectedTab,
             containerColor = MaterialTheme.colorScheme.surface,
@@ -162,9 +285,9 @@ fun TodayScreen(
                 onClick = { selectedTab = 0 },
                 text = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.AutoStories, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Liturgia Diária", fontWeight = FontWeight.Bold)
+                        Icon(Icons.Default.AutoStories, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Liturgia", fontWeight = FontWeight.Bold)
                     }
                 },
                 modifier = Modifier.testTag("tab_liturgia")
@@ -174,12 +297,24 @@ fun TodayScreen(
                 onClick = { selectedTab = 1 },
                 text = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Santo do Dia", fontWeight = FontWeight.Bold)
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Santo", fontWeight = FontWeight.Bold)
                     }
                 },
                 modifier = Modifier.testTag("tab_santo")
+            )
+            Tab(
+                selected = selectedTab == 2,
+                onClick = { selectedTab = 2 },
+                text = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Calendário", fontWeight = FontWeight.Bold)
+                    }
+                },
+                modifier = Modifier.testTag("tab_calendario")
             )
         }
 
@@ -190,11 +325,12 @@ fun TodayScreen(
             Column(modifier = Modifier.fillMaxWidth()) {
 
                 // 1ª Leitura
+                val cleanFirstText = cleanReadingText(reading.firstReadingText)
                 LiturgyReadingCard(
                     title = "Primeira Leitura",
                     reference = reading.firstReadingRef,
-                    content = reading.firstReadingText,
-                    onShare = { onShareVerseText("${reading.firstReadingRef}\n\n${reading.firstReadingText}") }
+                    content = cleanFirstText,
+                    onShare = { onShareVerseText("${reading.firstReadingRef}\n\n$cleanFirstText\n\n— Palavra do Senhor.\n— Graças a Deus.") }
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -246,15 +382,28 @@ fun TodayScreen(
                     }
                 }
 
+                // 2ª Leitura (Domingos e Solenidades)
+                if (!reading.secondReadingRef.isNullOrBlank() && !reading.secondReadingText.isNullOrBlank()) {
+                    val cleanSecondText = cleanReadingText(reading.secondReadingText)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    LiturgyReadingCard(
+                        title = "Segunda Leitura",
+                        reference = reading.secondReadingRef,
+                        content = cleanSecondText,
+                        onShare = { onShareVerseText("${reading.secondReadingRef}\n\n$cleanSecondText\n\n— Palavra do Senhor.\n— Graças a Deus.") }
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // Santo Evangelho
+                val cleanGospelText = cleanReadingText(reading.gospelText)
                 LiturgyReadingCard(
                     title = "Santo Evangelho",
                     reference = reading.gospelRef,
-                    content = reading.gospelText,
+                    content = cleanGospelText,
                     isGospel = true,
-                    onShare = { onShareVerseText("${reading.gospelRef}\n\n${reading.gospelText}") }
+                    onShare = { onShareVerseText("${reading.gospelRef}\n\n$cleanGospelText\n\n— Palavra da Salvação.\n— Glória a vós, Senhor.") }
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -294,8 +443,63 @@ fun TodayScreen(
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Card de Acesso Rápido às Orações Eucarísticas
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onOpenEucharisticPrayers() }
+                        .testTag("btn_quick_eucharistic_prayers"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                    ),
+                    border = CardDefaults.outlinedCardBorder()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Default.MenuBook,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Orações Eucarísticas da Missa",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Cânon Romano e Orações I a V completas",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Icon(
+                            Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
             }
-        } else {
+        } else if (selectedTab == 1) {
             // SANTO DO DIA
             Card(
                 modifier = Modifier
@@ -311,7 +515,7 @@ fun TodayScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "SANTO DO DIA",
                                 style = MaterialTheme.typography.labelSmall,
@@ -320,15 +524,16 @@ fun TodayScreen(
                             )
                             Text(
                                 text = reading.saintName,
-                                style = MaterialTheme.typography.displayLarge,
-                                color = MaterialTheme.colorScheme.onSurface
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                         Icon(
                             Icons.Default.Favorite,
                             contentDescription = "Favoritar",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(28.dp)
                         )
                     }
 
@@ -381,11 +586,12 @@ fun TodayScreen(
                                 text = "Oração de Intercessão",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = MaterialTheme.colorScheme.primary,
-                                textAlign = TextAlign.Center
+                                textAlign = TextAlign.Center,
+                                fontWeight = FontWeight.Bold
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "\"Senhor Deus, que fizestes de ${reading.saintName} um modelo vivo de santidade, concedei-nos por sua intercessão a graça da perseverança na fé e do amor sincero aos irmãos. Por Nosso Senhor Jesus Cristo. Amém.\"",
+                                text = "\"Senhor Deus, que fizestes de ${reading.saintName} um modelo vivo de santidade e fidelidade, concedei-nos por sua intercessão a graça da perseverança na fé e do amor sincero aos irmãos. Por Nosso Senhor Jesus Cristo. Amém.\"",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontStyle = FontStyle.Italic,
@@ -396,6 +602,23 @@ fun TodayScreen(
                     }
                 }
             }
+        } else if (selectedTab == 2) {
+            // CALENDÁRIO LITÚRGICO & QUARESMAS
+            val cal = remember(selectedCalendarMillis) {
+                Calendar.getInstance().apply { timeInMillis = selectedCalendarMillis }
+            }
+            CatholicCalendarScreen(
+                currentCalendarYear = cal.get(Calendar.YEAR),
+                currentCalendarMonth = cal.get(Calendar.MONTH) + 1,
+                scrollable = false,
+                onDateSelectedForLiturgy = { targetCal ->
+                    selectedTab = 0
+                    onDateSelected(targetCal)
+                },
+                onNavigateToLents = {
+                    // Navegação assistida
+                }
+            )
         }
 
         Spacer(modifier = Modifier.height(32.dp))
@@ -426,7 +649,7 @@ fun LiturgyReadingCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title.uppercase(),
                         style = MaterialTheme.typography.labelSmall,
@@ -440,10 +663,8 @@ fun LiturgyReadingCard(
                         fontWeight = FontWeight.Bold
                     )
                 }
-                Row {
-                    IconButton(onClick = onShare) {
-                        Icon(Icons.Default.Share, contentDescription = "Compartilhar", tint = MaterialTheme.colorScheme.primary)
-                    }
+                IconButton(onClick = onShare) {
+                    Icon(Icons.Default.Share, contentDescription = "Compartilhar", tint = MaterialTheme.colorScheme.primary)
                 }
             }
 
@@ -455,6 +676,35 @@ fun LiturgyReadingCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 lineHeight = 28.sp
             )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Aclamação Litúrgica Católica
+            Surface(
+                color = if (isGospel) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text(
+                        text = if (isGospel) "— Palavra da Salvação." else "— Palavra do Senhor.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (isGospel) "— Glória a vós, Senhor." else "— Graças a Deus.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
         }
     }
 }

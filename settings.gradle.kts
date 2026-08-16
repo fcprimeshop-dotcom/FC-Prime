@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "BibliaCatolica"
+rootProject.name = "Sacra Fc33"
 
 include(":app")

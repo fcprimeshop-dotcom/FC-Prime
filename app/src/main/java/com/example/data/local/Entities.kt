@@ -55,3 +55,26 @@ data class UserSettingsEntity(
     val audioSpeed: Float = 1.0f,
     val loggedInUserEmail: String? = null
 )
+
+@Entity(tableName = "daily_liturgies")
+data class DailyLiturgyEntity(
+    @PrimaryKey val dateKey: String, // e.g. "2026-08-14"
+    val dateString: String,
+    val liturgicalTitle: String,
+    val liturgicalColor: String,
+    val firstReadingRef: String,
+    val firstReadingText: String,
+    val psalmRef: String,
+    val psalmText: String,
+    val psalmResponse: String,
+    val secondReadingRef: String? = null,
+    val secondReadingText: String? = null,
+    val gospelRef: String,
+    val gospelText: String,
+    val reflectionTitle: String,
+    val reflectionText: String,
+    val saintName: String,
+    val saintBio: String,
+    val saintPatronage: String,
+    val cachedAt: Long = System.currentTimeMillis()
+)

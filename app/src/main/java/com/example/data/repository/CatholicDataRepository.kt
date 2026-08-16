@@ -22,7 +22,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class CatholicDataRepository(private val bibliaDao: BibliaDao) {
+class CatholicDataRepository(
+    private val bibliaDao: BibliaDao,
+    private val ioDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.IO
+) {
+
+    // Cache em memória L1 (LRU simples ou mapa sincronizado) para carregamento instantâneo O(1) sem I/O repetido
+    private val memoryLiturgyCache = java.util.concurrent.ConcurrentHashMap<String, DailyReading>()
+    private val memoryMonthCalendarCache = java.util.concurrent.ConcurrentHashMap<String, List<com.example.data.model.CatholicCalendarDay>>()
 
     fun getBooks(): List<BibleBook> = CatholicBibleContent.books
 
@@ -195,26 +202,123 @@ class CatholicDataRepository(private val bibliaDao: BibliaDao) {
     }
 
     // Daily Liturgy Content
-    fun getTodayLiturgy(): DailyReading {
-        val dateFormat = SimpleDateFormat("dd 'de' MMMM 'de' yyyy", Locale("pt", "BR"))
-        val todayStr = dateFormat.format(Date())
+    suspend fun getLiturgyForDate(calendar: java.util.Calendar = java.util.Calendar.getInstance()): DailyReading = kotlinx.coroutines.withContext(ioDispatcher) {
+        val dateKey = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(calendar.time)
 
-        return DailyReading(
-            dateString = todayStr,
-            liturgicalTitle = "Tempo Comum - Liturgia Diária",
-            liturgicalColor = "Verde",
-            firstReadingRef = "Romanos 5, 12.15b.17-19.20b-21",
-            firstReadingText = "Irmãos: Como por um só homem entrou o pecado no mundo, e pelo pecado a morte, assim a morte passou a todos os homens... Onde abundou o pecado, superabundou a graça de Deus por Nosso Senhor Jesus Cristo.",
-            psalmRef = "Salmo 39 (40)",
-            psalmText = "Sacrifício e oferenda não quisestes, mas abristes os meus ouvidos. Não me pedistes holocausto nem vítima pelo pecado. Então eu disse: 'Eis que venho, Senhor!'",
-            psalmResponse = "Eis que venho, Senhor, com prazer fazer a vossa vontade!",
-            gospelRef = "São Lucas 12, 35-38",
-            gospelText = "Naquele tempo, disse Jesus aos seus discípulos: 'Estarão cingidos os vossos rins e acesas as vossas lâmpadas. Sede semelhantes a homens que esperam o seu senhor voltar das núpcias, para lhe abrirem a porta logo que chegar e bater. Bem-aventurados aqueles servos que o senhor, ao chegar, encontrar vigilantes!'",
-            reflectionTitle = "Vigilância Cristã e Amor Santo",
-            reflectionText = "A liturgia de hoje nos convida à constante vigilância do coração. A lâmpada acesa simboliza a fé viva e a caridade operante. Na tradição católica, ser um servo vigilante significa viver cada dia em estado de graça, nutridos pelos Sacramentos e prontos para encontrar o Senhor.",
-            saintName = "São Francisco de Assis",
-            saintBio = "Nascido em 1181 na Itália, São Francisco renunciou à riqueza de sua família para abraçar a 'Dona Pobreza'. Fundador da Ordem dos Frades Menores, recebeu os estigmas da Paixão e é patrono da ecologia e dos animais.",
-            saintPatronage = "Animais, Ecologia, Comerciantes"
-        )
+        // Tier 1: In-Memory L1 Cache (Instant O(1), 0ms, No disk I/O, No CPU overhead)
+        memoryLiturgyCache[dateKey]?.let { return@withContext it }
+
+        // Tier 2: Room SQLite DB Cache
+        val cached = bibliaDao.getDailyLiturgy(dateKey)
+        val isSolemnityOrSun = LiturgyCalendarProvider.isSolemnityOrSunday(calendar)
+        if (cached != null) {
+            val resultReading = if (isSolemnityOrSun && cached.secondReadingText.isNullOrBlank()) {
+                val enriched = LiturgyCalendarProvider.generatePerpetualLiturgyForDate(calendar)
+                DailyReading(
+                    dateString = cached.dateString,
+                    liturgicalTitle = cached.liturgicalTitle,
+                    liturgicalColor = cached.liturgicalColor,
+                    firstReadingRef = cached.firstReadingRef,
+                    firstReadingText = cached.firstReadingText,
+                    psalmRef = cached.psalmRef,
+                    psalmText = cached.psalmText,
+                    psalmResponse = cached.psalmResponse,
+                    secondReadingRef = enriched.secondReadingRef,
+                    secondReadingText = enriched.secondReadingText,
+                    gospelRef = cached.gospelRef,
+                    gospelText = cached.gospelText,
+                    reflectionTitle = cached.reflectionTitle,
+                    reflectionText = cached.reflectionText,
+                    saintName = cached.saintName,
+                    saintBio = cached.saintBio,
+                    saintPatronage = cached.saintPatronage
+                )
+            } else {
+                DailyReading(
+                    dateString = cached.dateString,
+                    liturgicalTitle = cached.liturgicalTitle,
+                    liturgicalColor = cached.liturgicalColor,
+                    firstReadingRef = cached.firstReadingRef,
+                    firstReadingText = cached.firstReadingText,
+                    psalmRef = cached.psalmRef,
+                    psalmText = cached.psalmText,
+                    psalmResponse = cached.psalmResponse,
+                    secondReadingRef = if (isSolemnityOrSun) cached.secondReadingRef else null,
+                    secondReadingText = if (isSolemnityOrSun) cached.secondReadingText else null,
+                    gospelRef = cached.gospelRef,
+                    gospelText = cached.gospelText,
+                    reflectionTitle = cached.reflectionTitle,
+                    reflectionText = cached.reflectionText,
+                    saintName = cached.saintName,
+                    saintBio = cached.saintBio,
+                    saintPatronage = cached.saintPatronage
+                )
+            }
+
+            memoryLiturgyCache[dateKey] = resultReading
+            return@withContext resultReading
+        }
+
+        // Tier 3: Fetch from Catholic Liturgy API with quick failover
+        val day = calendar.get(java.util.Calendar.DAY_OF_MONTH)
+        val month = calendar.get(java.util.Calendar.MONTH) + 1
+        val year = calendar.get(java.util.Calendar.YEAR)
+
+        var reading: DailyReading
+        try {
+            val apiResult = kotlinx.coroutines.withTimeoutOrNull(2500L) {
+                com.example.data.remote.LiturgyApiClient.api.getLiturgiaDoDia(day, month, year)
+            }
+            if (apiResult != null && apiResult.evangelho?.texto?.isNotBlank() == true) {
+                reading = LiturgyCalendarProvider.fromApiResponse(apiResult, calendar)
+            } else {
+                reading = LiturgyCalendarProvider.generatePerpetualLiturgyForDate(calendar)
+            }
+        } catch (e: Exception) {
+            reading = LiturgyCalendarProvider.generatePerpetualLiturgyForDate(calendar)
+        }
+
+        // Armazenar em cache L1 e L2
+        memoryLiturgyCache[dateKey] = reading
+
+        try {
+            bibliaDao.insertDailyLiturgy(
+                com.example.data.local.DailyLiturgyEntity(
+                    dateKey = dateKey,
+                    dateString = reading.dateString,
+                    liturgicalTitle = reading.liturgicalTitle,
+                    liturgicalColor = reading.liturgicalColor,
+                    firstReadingRef = reading.firstReadingRef,
+                    firstReadingText = reading.firstReadingText,
+                    psalmRef = reading.psalmRef,
+                    psalmText = reading.psalmText,
+                    psalmResponse = reading.psalmResponse,
+                    secondReadingRef = reading.secondReadingRef,
+                    secondReadingText = reading.secondReadingText,
+                    gospelRef = reading.gospelRef,
+                    gospelText = reading.gospelText,
+                    reflectionTitle = reading.reflectionTitle,
+                    reflectionText = reading.reflectionText,
+                    saintName = reading.saintName,
+                    saintBio = reading.saintBio,
+                    saintPatronage = reading.saintPatronage
+                )
+            )
+        } catch (e: Exception) {
+            // Ignorar falha de cache secundária
+        }
+
+        return@withContext reading
+    }
+
+    fun getCalendarDaysForMonthCached(year: Int, month1Indexed: Int): List<com.example.data.model.CatholicCalendarDay> {
+        val key = "$year-$month1Indexed"
+        return memoryMonthCalendarCache.getOrPut(key) {
+            CatholicCalendarManager.getCalendarDaysForMonth(year, month1Indexed)
+        }
+    }
+
+    fun getTodayLiturgyFast(): DailyReading {
+        return LiturgyCalendarProvider.generatePerpetualLiturgyForDate(java.util.Calendar.getInstance())
     }
 }
